@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Test de Planificación – Solo para mí</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Evitar selección accidental en botones */
+    button { user-select: none; }
+    .option:hover { background: rgba(0,0,0,.04); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <header class="mb-6">
+      <h1 class="text-2xl md:text-3xl font-bold">Test de Planificación – Tema 1 y 2</h1>
+      <p class="text-slate-600">Página de uso personal. Carga las preguntas desde los PDFs (pegando el texto), marca la opción correcta y realiza el examen. Todo se guarda en tu navegador (LocalStorage).</p>
+    </header>
+
+    <!-- Barra de acciones -->
+    <div class="flex flex-wrap gap-2 items-center mb-4">
+      <button id="tabImport" class="tab-btn px-4 py-2 rounded-xl bg-white shadow hover:shadow-md">1) Importar preguntas</button>
+      <button id="tabKey" class="tab-btn px-4 py-2 rounded-xl bg-white shadow hover:shadow-md">2) Marcar respuestas</button>
+      <button id="tabExam" class="tab-btn px-4 py-2 rounded-xl bg-white shadow hover:shadow-md">3) Examen</button>
+      <button id="tabResults" class="tab-btn px-4 py-2 rounded-xl bg-white shadow hover:shadow-md">Resultados</button>
+      <div class="grow"></div>
+      <button id="btnExport" class="px-3 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700">Exportar JSON</button>
+      <label class="px-3 py-2 rounded-xl bg-white shadow hover:shadow-md cursor-pointer">
+        Importar JSON
+        <input id="importJson" type="file" accept="application/json" class="hidden" />
+      </label>
+      <button id="btnClear" class="px-3 py-2 rounded-xl bg-rose-600 text-white hover:bg-rose-700" title="Borra todos los datos guardados">Vaciar todo</button>
+    </div>
+
+    <!-- Contenido de pestañas -->
+    <section id="paneImport" class="pane">
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl shadow p-4">
+          <h2 class="text-xl font-semibold mb-2">Pegar texto de <span class="font-bold">Tema 1</span> (del PDF)</h2>
+          <p class="text-sm text-slate-600 mb-2">Copia el contenido del PDF y pégalo aquí tal cual (preguntas con opciones A), B), C), D)).</p>
+          <textarea id="txtTema1" class="w-full h-64 p-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Pega aquí el texto del Tema 1…"></textarea>
+          <div class="flex items-center gap-2 mt-3">
+            <button id="btnParseTema1" class="px-3 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700">Añadir Tema 1</button>
+            <span id="tema1Count" class="text-sm text-slate-500"></span>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-4">
+          <h2 class="text-xl font-semibold mb-2">Pegar texto de <span class="font-bold">Tema 2</span> (del PDF)</h2>
+          <p class="text-sm text-slate-600 mb-2">Haz lo mismo con el segundo PDF.</p>
+          <textarea id="txtTema2" class="w-full h-64 p-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Pega aquí el texto del Tema 2…"></textarea>
+          <div class="flex items-center gap-2 mt-3">
+            <button id="btnParseTema2" class="px-3 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700">Añadir Tema 2</button>
+            <span id="tema2Count" class="text-sm text-slate-500"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 mt-6">
+        <p class="font-medium">Consejo:</p>
+        <ul class="list-disc ml-6 text-sm mt-1">
+          <li>Si en tus PDFs una opción está <em>marcada</em> como correcta (p. ej., en negrita), aquí no se conserva ese estilo al pegar. Tras importar, ve a <strong>“Marcar respuestas”</strong> y selecciona la correcta por cada pregunta.</li>
+          <li>Puedes hacerlo en varias tandas. Todo queda guardado en tu navegador.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="paneKey" class="pane hidden">
+      <div class="bg-white rounded-2xl shadow p-4">
+        <div class="flex flex-wrap gap-3 items-center mb-4">
+          <select id="filterTema" class="px-3 py-2 border rounded-xl">
+            <option value="">Todos los temas</option>
+            <option value="Tema 1">Tema 1</option>
+            <option value="Tema 2">Tema 2</option>
+          </select>
+          <input id="searchQ" type="search" placeholder="Buscar texto…" class="px-3 py-2 border rounded-xl w-full md:w-80" />
+          <div class="grow"></div>
+          <button id="btnAutoA" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200" title="Marcar A) como correcta en todas las visibles (útil si tu documento lo indicaba así y luego ajustas)">Marcar A) masivo</button>
+          <button id="btnSaveKey" class="px-3 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700">Guardar clave</button>
+        </div>
+        <div id="keyList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <section id="paneExam" class="pane hidden">
+      <div class="bg-white rounded-2xl shadow p-4">
+        <div class="grid md:grid-cols-3 gap-3 mb-4">
+          <div>
+            <label class="text-sm text-slate-600">Tema</label>
+            <select id="examTema" class="w-full px-3 py-2 border rounded-xl">
+              <option value="">Todos</option>
+              <option value="Tema 1">Tema 1</option>
+              <option value="Tema 2">Tema 2</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-sm text-slate-600">Nº de preguntas</label>
+            <input id="examCount" type="number" min="1" step="1" class="w-full px-3 py-2 border rounded-xl" placeholder="p.ej., 30" />
+          </div>
+          <div class="flex items-end gap-2">
+            <button id="btnStart" class="w-full px-3 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700">Comenzar</button>
+          </div>
+        </div>
+        <div id="examArea" class="space-y-4"></div>
+        <div id="examFooter" class="flex items-center gap-2 mt-4 hidden">
+          <button id="btnFinish" class="px-4 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700">Finalizar</button>
+          <button id="btnReset" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200">Reiniciar</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="paneResults" class="pane hidden">
+      <div class="bg-white rounded-2xl shadow p-4">
+        <h2 class="text-xl font-semibold mb-4">Resultados</h2>
+        <div id="resultsSummary" class="text-lg font-medium"></div>
+        <div id="resultsList" class="mt-4 space-y-3"></div>
+      </div>
+    </section>
+
+    <footer class="mt-10 text-center text-xs text-slate-500">
+      Hecho con ❤️ para estudiar. (Todos los datos quedan en tu navegador)
+    </footer>
+  </div>
+
+  <script>
+    // --- Modelo de datos ----------------------------------------------------
+    /** @typedef {{id:string, tema:string, enunciado:string, opciones:string[], correcta:number|null}} Pregunta */
+    const STORAGE_KEY = 'test_planificacion_v1';
+
+    /** @type {Pregunta[]} */
+    let banco = load() || [];
+
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(banco)); }
+    function load(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); }catch(e){ return []; } }
+    function uid(){ return 'q_' + Math.random().toString(36).slice(2,10); }
+
+    // --- Utilidades ---------------------------------------------------------
+    function $(sel, root=document){ return root.querySelector(sel); }
+    function $all(sel, root=document){ return Array.from(root.querySelectorAll(sel)); }
+
+    function highlight(text, q){ if(!q) return text; const re = new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig'); return text.replace(re,'<mark>$1<\/mark>'); }
+
+    // Parseador básico de bloques pegados desde PDF
+    // Espera formato: "n. Pregunta" seguido de opciones "A) ..." "B) ..." "C) ..." "D) ..." (puede haber saltos)
+    function parseFromText(raw, tema){
+      const text = raw.replace(/\r/g,'').trim();
+      if(!text) return [];
+      // Cortar por números seguidos de punto y espacio
+      const parts = text.split(/\n?\s*(?=\d+\s*[\.)]\s)/g).filter(s=>s.trim());
+      const out = [];
+      for(const chunk of parts){
+        // Extraer número opcional
+        const mNum = chunk.match(/^(\d+)\s*[\.)]\s*/);
+        const work = mNum ? chunk.slice(mNum[0].length) : chunk;
+        // Separar enunciado de opciones buscando A) B) C) D)
+        const optSplit = work.split(/(?=(?:\n|^)\s*[A-D]\)\s)/g);
+        let enunciado = optSplit.shift()?.trim() || '';
+        // Sanear saltos dobles
+        enunciado = enunciado.replace(/\n+/g,' ').replace(/\s{2,}/g,' ').trim();
+        const opciones = [];
+        for(const seg of optSplit){
+          const m = seg.match(/^\s*([A-D])\)\s*([\s\S]*)$/);
+          if(!m) continue;
+          let txt = m[2].trim();
+          // Cortar si el siguiente literal comienza con nueva letra
+          // (ya lo maneja el split lookahead)
+          txt = txt.replace(/\n+/g,' ').replace(/\s{2,}/g,' ').trim();
+          opciones.push(txt);
+        }
+        if(enunciado && opciones.length){
+          out.push({ id: uid(), tema, enunciado, opciones, correcta: null });
+        }
+      }
+      return out;
+    }
+
+    // --- Render de pestañas -------------------------------------------------
+    const panes = {
+      Import: $('#paneImport'),
+      Key: $('#paneKey'),
+      Exam: $('#paneExam'),
+      Results: $('#paneResults'),
+    };
+    const tabs = {
+      Import: $('#tabImport'),
+      Key: $('#tabKey'),
+      Exam: $('#tabExam'),
+      Results: $('#tabResults'),
+    };
+
+    function showPane(name){
+      Object.entries(panes).forEach(([k,el])=>{
+        if(k===name) el.classList.remove('hidden'); else el.classList.add('hidden');
+      });
+      $all('.tab-btn').forEach(b=>b.classList.remove('bg-indigo-600','text-white'));
+      tabs[name].classList.add('bg-indigo-600','text-white');
+    }
+
+    tabs.Import.addEventListener('click', ()=>showPane('Import'));
+    tabs.Key.addEventListener('click', ()=>{ renderKeyList(); showPane('Key'); });
+    tabs.Exam.addEventListener('click', ()=>showPane('Exam'));
+    tabs.Results.addEventListener('click', ()=>showPane('Results'));
+
+    // --- Importar desde texto ----------------------------------------------
+    $('#btnParseTema1').addEventListener('click', ()=>{
+      const arr = parseFromText($('#txtTema1').value, 'Tema 1');
+      banco = banco.concat(arr);
+      save();
+      $('#tema1Count').textContent = `Añadidas: ${arr.length}`;
+      $('#txtTema1').value = '';
+      alert(`Tema 1: ${arr.length} preguntas añadidas.`);
+    });
+    $('#btnParseTema2').addEventListener('click', ()=>{
+      const arr = parseFromText($('#txtTema2').value, 'Tema 2');
+      banco = banco.concat(arr);
+      save();
+      $('#tema2Count').textContent = `Añadidas: ${arr.length}`;
+      $('#txtTema2').value = '';
+      alert(`Tema 2: ${arr.length} preguntas añadidas.`);
+    });
+
+    // --- Editor de clave ----------------------------------------------------
+    const keyList = $('#keyList');
+    const filterTema = $('#filterTema');
+    const searchQ = $('#searchQ');
+
+    function renderKeyList(){
+      const q = searchQ.value.trim();
+      const t = filterTema.value;
+      keyList.innerHTML = '';
+      let list = banco;
+      if(t) list = list.filter(x=>x.tema===t);
+      if(q) list = list.filter(x => (x.enunciado+ ' ' + x.opciones.join(' ')).toLowerCase().includes(q.toLowerCase()));
+      if(!list.length){ keyList.innerHTML = '<p class="text-slate-500">No hay preguntas para mostrar.</p>'; return; }
+
+      list.forEach((p,idx)=>{
+        const card = document.createElement('div');
+        card.className = 'rounded-xl border p-3';
+        card.innerHTML = `
+          <div class="flex items-start gap-2">
+            <div class="text-sm text-slate-500">${idx+1}.</div>
+            <div class="grow">
+              <div class="font-medium mb-2">${highlight(escapeHtml(p.enunciado), searchQ.value)}</div>
+              <div class="grid md:grid-cols-2 gap-2">
+                ${p.opciones.map((opt,i)=>`
+                  <label class="flex items-start gap-2 p-2 rounded-lg option border ${p.correcta===i?'border-emerald-400 bg-emerald-50':''}">
+                    <input type="radio" name="r_${p.id}" value="${i}" ${p.correcta===i?'checked':''} class="mt-1" />
+                    <span>${String.fromCharCode(65+i)}) ${escapeHtml(opt)}</span>
+                  </label>
+                `).join('')}
+              </div>
+              <div class="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                <span class="px-2 py-1 rounded bg-slate-100">${p.tema}</span>
+                <button data-del="${p.id}" class="px-2 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">Eliminar</button>
+              </div>
+            </div>
+          </div>`;
+        keyList.appendChild(card);
+        $all(`input[name="r_${p.id}"]`, card).forEach(r=>{
+          r.addEventListener('change', (e)=>{
+            p.correcta = parseInt(e.target.value,10);
+          });
+        });
+        const delBtn = card.querySelector('[data-del]');
+        delBtn.addEventListener('click', ()=>{
+          banco = banco.filter(x=>x.id!==p.id);
+          save();
+          renderKeyList();
+        });
+      });
+    }
+
+    function escapeHtml(s){
+      return s.replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));
+    }
+
+    filterTema.addEventListener('change', renderKeyList);
+    searchQ.addEventListener('input', renderKeyList);
+
+    $('#btnSaveKey').addEventListener('click', ()=>{ save(); alert('Clave guardada.'); });
+
+    $('#btnAutoA').addEventListener('click', ()=>{
+      const t = filterTema.value;
+      let list = banco; if(t) list = list.filter(x=>x.tema===t);
+      list.forEach(p=>{ if(p.opciones.length) p.correcta = 0; });
+      save();
+      renderKeyList();
+    });
+
+    // --- Examen -------------------------------------------------------------
+    const examTema = $('#examTema');
+    const examCount = $('#examCount');
+    const examArea = $('#examArea');
+    const examFooter = $('#examFooter');
+    const resultsSummary = $('#resultsSummary');
+    const resultsList = $('#resultsList');
+
+    let currentExam = [];
+
+    function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+    $('#btnStart').addEventListener('click', ()=>{
+      const t = examTema.value;
+      let pool = banco.filter(p=>p.correcta!==null);
+      if(t) pool = pool.filter(p=>p.tema===t);
+      if(!pool.length){ alert('No hay preguntas con respuesta marcada en el tema seleccionado.'); return; }
+      const n = Math.max(1, Math.min(parseInt(examCount.value||pool.length,10), pool.length));
+      currentExam = shuffle(pool.slice()).slice(0,n).map(p=>({
+        id: p.id, tema: p.tema, enunciado: p.enunciado, correcta: p.correcta, opciones: shuffle(p.opciones.map((txt,i)=>({txt, idx:i})))
+      }));
+      renderExam();
+    });
+
+    function renderExam(){
+      examArea.innerHTML = '';
+      currentExam.forEach((p,i)=>{
+        const block = document.createElement('div');
+        block.className = 'border rounded-xl p-3';
+        block.innerHTML = `
+          <div class="text-sm text-slate-500 mb-1">${p.tema} · Pregunta ${i+1} / ${currentExam.length}</div>
+          <div class="font-medium mb-2">${escapeHtml(p.enunciado)}</div>
+          <div class="space-y-2">
+            ${p.opciones.map((o,k)=>`
+              <label class="flex items-start gap-2 p-2 rounded-lg option border">
+                <input type="radio" name="e_${p.id}" value="${k}" class="mt-1" />
+                <span>${String.fromCharCode(65+k)}) ${escapeHtml(o.txt)}</span>
+              </label>
+            `).join('')}
+          </div>`;
+        examArea.appendChild(block);
+      });
+      examFooter.classList.remove('hidden');
+      showPane('Exam');
+    }
+
+    $('#btnFinish').addEventListener('click', ()=>{
+      if(!currentExam.length) return;
+      let ac = 0; const rows = [];
+      currentExam.forEach((p)=>{
+        const sel = document.querySelector(`input[name="e_${p.id}"]:checked`);
+        const k = sel ? parseInt(sel.value,10) : -1;
+        const chosenOrig = k>=0 ? p.opciones[k].idx : null; // índice original
+        const ok = (chosenOrig===p.correcta);
+        if(ok) ac++;
+        rows.push({p, k, ok});
+      });
+      const total = currentExam.length;
+      const pct = Math.round((ac/total)*100);
+      resultsSummary.innerHTML = `Aciertos: <b>${ac}</b> / ${total} (${pct}%)`;
+      resultsList.innerHTML = '';
+      rows.forEach(({p,k,ok},i)=>{
+        const correctK = p.opciones.findIndex(o=>o.idx===p.correcta);
+        const card = document.createElement('div');
+        card.className = 'border rounded-xl p-3';
+        card.innerHTML = `
+          <div class="text-sm text-slate-500">${p.tema} · Pregunta ${i+1}</div>
+          <div class="font-medium mb-2">${escapeHtml(p.enunciado)}</div>
+          <ul class="space-y-1">
+            ${p.opciones.map((o,kk)=>{
+              const isUser = kk===k; const isRight = kk===correctK;
+              const cl = isRight? 'bg-emerald-50 border-emerald-300' : (isUser? 'bg-rose-50 border-rose-300' : '');
+              return `<li class="p-2 rounded-lg border ${cl}">${String.fromCharCode(65+kk)}) ${escapeHtml(o.txt)}${isRight?' ✓ correcta':''}${isUser&&!isRight?' ✗ tu respuesta':''}</li>`;
+            }).join('')}
+          </ul>`;
+        resultsList.appendChild(card);
+      });
+      showPane('Results');
+      window.scrollTo({top:0, behavior:'smooth'});
+    });
+
+    $('#btnReset').addEventListener('click', ()=>{
+      currentExam = []; examArea.innerHTML=''; examFooter.classList.add('hidden');
+    });
+
+    // --- Exportar / Importar -----------------------------------------------
+    $('#btnExport').addEventListener('click', ()=>{
+      const blob = new Blob([JSON.stringify(banco, null, 2)], {type: 'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'preguntas_test_planificacion.json'; a.click();
+      setTimeout(()=>URL.revokeObjectURL(url), 1000);
+    });
+
+    $('#importJson').addEventListener('change', (e)=>{
+      const file = e.target.files?.[0]; if(!file) return;
+      const fr = new FileReader();
+      fr.onload = ()=>{
+        try{
+          const data = JSON.parse(String(fr.result||'[]'));
+          if(!Array.isArray(data)) throw new Error('JSON inválido');
+          // normalizar
+          const mapped = data.map(x=>({
+            id: x.id||uid(),
+            tema: x.tema||'Tema 1',
+            enunciado: String(x.enunciado||'').trim(),
+            opciones: Array.isArray(x.opciones)? x.opciones.map(String) : [],
+            correcta: (x.correcta===0||x.correcta===1||x.correcta===2||x.correcta===3)? x.correcta : null,
+          })).filter(x=>x.enunciado && x.opciones.length);
+          banco = mapped; save();
+          alert(`Importadas ${banco.length} preguntas.`);
+        }catch(err){ alert('No se pudo importar el JSON.'); }
+        e.target.value = '';
+      };
+      fr.readAsText(file);
+    });
+
+    // --- Vaciar todo --------------------------------------------------------
+    $('#btnClear').addEventListener('click', ()=>{
+      if(confirm('Esto borrará todas las preguntas y respuestas guardadas. ¿Continuar?')){
+        banco = []; save(); renderKeyList(); examArea.innerHTML=''; resultsList.innerHTML=''; resultsSummary.innerHTML='';
+        alert('Datos borrados.');
+      }
+    });
+
+    // Estado inicial
+    showPane('Import');
+  </script>
+</body>
+</html>
